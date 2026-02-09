@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MY NEXT VERSE | YG ENTERTAINMENT</title>
+    
+    <!-- 스타일 및 폰트 설정 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@100..900&family=Noto+Sans:wght@100..900&display=swap" rel="stylesheet">
+    
+    <!-- React 및 필수 라이브러리 (CDN) -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        * { font-family: 'Noto Sans', 'Noto Sans KR', sans-serif !important; }
+        .white-space-pre-line { white-space: pre-line; }
+        @keyframes scan { 
+            0% { top: 0%; opacity: 0; } 
+            10% { opacity: 1; } 
+            90% { opacity: 1; } 
+            100% { top: 100%; opacity: 0; } 
+        }
+        .scan-line { animation: scan 2.5s infinite; }
+    </style>
+</head>
+<body class="bg-black">
+    <div id="root"></div>
+
+    <!-- Firebase SDK 로드 (Module 방식) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 전역 객체에 Firebase 기능 할당
+        window.FirebaseSDK = { initializeApp, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged, getFirestore, collection, addDoc, serverTimestamp };
+    </script>
+
+    <!-- React 로직 -->
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        // 아이콘 컴포넌트
+        const LoaderIcon = () => <svg className="animate-spin text-white opacity-20" width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>;
+        const ChevronRight = () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6"/></svg>;
+
+        const QUESTIONS = [
+            { id: 'Q1', question: "5년 뒤, 사람들이 나를 떠올릴 때 먼저 떠올랐으면 하는 모습은?", options: [{ id: 'A', text: "나무 하나하나의 디테일을 가장 잘 아는 사람" }, { id: 'B', text: "숲 전체의 흐름과 방향을 가장 잘 보는 사람" }] },
+            { id: 'Q2', question: "내가 YG의 리더라면, 나의 추구미는?", options: [{ id: 'A', text: "명확한 가이드라인으로 속도감 있게 성과내는 추진형" }, { id: 'B', text: "서로의 잠재력을 신뢰하며 최상의 합을 중시하는 시너지형" }] },
+            { id: 'Q3', question: "나의 출근을 조금이라도 가볍게 만들어 주는 것은?", options: [{ id: 'A', text: "비효율이 사라져 고도의 몰입이 가능한 업무 환경" }, { id: 'B', text: "눈치보지 않고 의견 내고, 시도해볼 수 있는 업무 환경" }] },
+            { id: 'Q4', question: "YG에서의 시간이 쌓인 후, 내가 가장 자주 느끼고 싶은 감정은?", options: [{ id: 'A', text: "'이 결과를 만드는 데 내가 분명히 기여했다'는 확신" }, { id: 'B', text: "'이곳에서 나도, 주변도 함께 성장했다'는 실감" }] }
+        ];
+
+        const TYPE_LOGIC = { 'AAAA': 'MASTER', 'AAAB': 'ARCHITECT', 'AABA': 'GAME CHANGER', 'AABB': 'INSPIRER', 'ABAA': 'ICON', 'ABAB': 'FOUNDATION', 'ABBA': 'SOUL FINDER', 'ABBB': 'MENTOR', 'BAAA': 'ALL-ROUNDER', 'BAAB': 'PRODUCER', 'BABA': 'FUTURE SHAPER', 'BABB': 'BRIDGE', 'BBAA': 'TRENDSETTER', 'BBAB': 'SYNCER', 'BBBA': 'EXPLORER', 'BBBB': 'BOOSTER' };
+
+        const TYPE_DETAILS = {
+            'MASTER': { title: 'MASTER', desc: '완벽을 만드는 장인', lyrics: '"넌 조물주의 마스터피스\n어제 마젤란이 말하길\n너 찾아다닌 거래 지구 한 바퀴"\n(위너 - MILLIONS)', comment: '당신의 완벽주의를 응원해요. 🖋️\n사소한 고민은 회사가 덜어줄 테니, 당신은 당신의 정답을 그려가세요.' },
+            'GAME CHANGER': { title: 'GAME CHANGER', desc: '판을 뒤흔드는 혁신가', lyrics: '"세상 꼭대기에 Say my name, say my name\n우린 판을 바꿀 Game changer"\n(베이비몬스터 - WE GO UP)', comment: '정해진 틀을 깨는 당신! ⚡\n당신의 과감한 시도가 YG의 새로운 상식이 되도록 든든한 배경이 되어줄게요.' },
+            'SOUL FINDER': { title: 'SOUL FINDER', desc: '본질을 지키는 수호자', lyrics: '"언젠가 다시 올 그 날 그때를 위하여\n아름다울 우리의 봄 여름 가을 겨울"\n(BIGBANG - 봄여름가을겨울)', comment: 'YG의 색깔을 지키는 당신은 보물입니다. 💎\n당신의 고유한 색이 바래지 않도록 소중히 아껴줄게요.' },
+            'ICON': { title: 'ICON', desc: '대체 불가능한 존재감', lyrics: '"누가 봐도 내가 좀 죽여주잖아\n둘째가라면 이 몸이 서럽잖아"\n(2NE1 - 내가 제일 잘 나가)', comment: '당신의 존재 자체가 YG의 자부심이에요. ⭐\n당신이 더 빛나는 별이 될 수 있게 성장의 발판이 되어볼게요.' },
+            'PRODUCER': { title: 'PRODUCER', desc: '잠재력을 깨우는 리더', lyrics: '"넌 내 마음에 불을 질러줘\n후회 없는 젊음이 타오르게"\n(블랙핑크 - Forever Young)', comment: '함께 걷는 법을 아는 당신! ❤️\n당신이 이끄는 그 길에 꽃길만 펼쳐지도록 회사가 뒤에서 밀어줄게요.' },
+            'SYNCER': { title: 'SYNCER', desc: '완벽한 화음의 조율가', lyrics: '"You and I together\nit just feels alright"\n(2NE1 - You And I)', comment: '당신 덕분에 오늘의 YG도 조화로워요. 🎶\n불필요한 마찰은 줄이고, 시너지가 폭발할 수 있는 환경을 만들어 갈게요.' },
+            'ARCHITECT': { title: 'ARCHITECT', desc: '성장을 그리는 설계자', lyrics: '"넌 봐도 봐도 끝이 안 보여\n넌 파도 파도 매일 새로워"\n(위너 - EVERYDAY)', comment: '미래를 설계하는 당신의 눈빛을 믿어요. 🏗️\n그 밑그림이 멋진 현실이 되도록 기초가 튼튼한 회사가 될게요.' },
+            'FOUNDATION': { title: 'FOUNDATION', desc: '흔들림 없는 든든한 기둥', lyrics: '"숨이 벅차올라도 괜찮아요\n아무도 그댈 탓하진 않아"\n(이하이 - 한숨)', comment: '늘 그 자리를 지켜줘서 고마워요. 🧱\n당신이 힘들 땐 잠시 기대어 쉴 수 있는 가장 큰 기둥이 되어줄게요.' },
+            'ALL-ROUNDER': { title: 'ALL-ROUNDER', desc: '경계 없는 해결사', lyrics: '"오 거대한 너의 그림자를 동경해\n이 넓은 바다를 누비는 너의 여유"\n(AKMU - 고래)', comment: '무엇이든 해내는 당신은 YG의 히어로! 🦸\n당신이 가진 다채로운 역량이 적재적소에서 빛날 수 있는 기회를 만들어 갈게요.' },
+            'TRENDSETTER': { title: 'TRENDSETTER', desc: '문화를 선도하는 안목', lyrics: '"동서남북 사방으로 Run it\n너네 버킷리스트 싹 다 I bought it"\n(블랙핑크 - 뚜두뚜두)', comment: '당신의 안목이 곧 YG의 미래입니다. ♾️\n새로운 시도가 즐거움이 되는, 가장 앞서가는 일터를 약속할게요.' },
+            'EXPLORER': { title: 'EXPLORER', desc: '미지의 영역 탐험가', lyrics: '"올라가 올라가 더 꼭대기 꼭대기로\n하늘 위 하늘 위로 Fly away"\n(베이비몬스터 - SHEESH)', comment: '낯선 길도 당신과 함께라면 두렵지 않아요. 🧭\n새로운 도전이 설레는 여행이 될 수 있도록 든든한 나침반이 될게요.' },
+            'FUTURE SHAPER': { title: 'FUTURE SHAPER', desc: '상상을 현실로 만드는 힘', lyrics: '"내일이 올 때 빛나는 존재\nYou\'re the only one TREASURE"\n(트레저 - MY TREASURE)', comment: '상상을 현실로 만드는 마법 같은 당신! ✨\n당신의 창의력이 마음껏 발휘되도록 스마트한 조력자가 되어줄게요.' },
+            'BOOSTER': { title: 'BOOSTER', desc: '활기찬 에너지의 중심', lyrics: '"우리 관계 디비디비딥\n매일 봐도 처음같이 비기비기닝\n춤추고 싶어 빌리빌리진"\n(AKMU - Love Lee)', comment: '당신의 웃음이 YG의 경쟁력이에요!\n더 많이 웃을 수 있도록 더 즐거운 일터가 되어볼게요. 😊' },
+            'MENTOR': { title: 'MENTOR', desc: '성장을 만드는 신뢰의 파트너', lyrics: '"Oh! 답답해 또 갑갑해\n나 어떡해야 너를 이해시킬 수가 있을지"\n(지누션 - 말해줘)', comment: '역시나 믿고 함께할 수 있는 당신! ❤️\n당신이 가진 노하우가 조직의 자산이 되도록, 서로 배우며 성장하는 문화를 지원할게요.' },
+            'INSPIRER': { title: 'INSPIRER', desc: '영감의 전파자', lyrics: '"네 덕분에 쏟아지는 아이디어\n가뭄에 비 오듯 네가 내게 있어 Pressure"\n(트레저 - 다라리)', comment: '당신이 주는 영감은 YG를 숨 쉬게 해요. ☁️\n매일매일 새로운 영감을 얻을 수 있는 유연하고 자유로운 YG를 그려봐요.' },
+            'BRIDGE': { title: 'BRIDGE', desc: '미래를 잇는 전달자', lyrics: '"때론 외롭고 슬퍼도 말이야\n너와 같이 할 수만 있다면"\n(BIGBANG - 꽃길)', comment: '우리의 30년을 소중히 여겨줘서 고마워요. 📖\n당신과 함께 써 내려갈 다음 30년의 이야기가 벌써부터 기대돼요.' }
+        };
+
+        function App() {
+            const [step, setStep] = useState('intro'); 
+            const [nickname, setNickname] = useState('');
+            const [currentQuestion, setCurrentQuestion] = useState(0);
+            const [answers, setAnswers] = useState([]);
+            const [resultType, setResultType] = useState(null);
+            const [resultImage, setResultImage] = useState('');
+            const [user, setUser] = useState(null);
+            const [loadingMsg, setLoadingMsg] = useState('가사를 분석하는 중...');
+
+            // Firebase 초기화 로직
+            useEffect(() => {
+                const checkSDK = setInterval(() => {
+                    if (window.FirebaseSDK) {
+                        clearInterval(checkSDK);
+                        initFirebase();
+                    }
+                }, 100);
+
+                const initFirebase = async () => {
+                    const sdk = window.FirebaseSDK;
+                    // Firebase 설정이 없을 경우를 위한 안전장치
+                    const config = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : { apiKey: "" };
+                    if (!config.apiKey) return;
+
+                    const app = sdk.initializeApp(config);
+                    const auth = sdk.getAuth(app);
+                    window.db = sdk.getFirestore(app);
+
+                    try {
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            await sdk.signInWithCustomToken(auth, __initial_auth_token);
+                        } else {
+                            await sdk.signInAnonymously(auth);
+                        }
+                    } catch (err) { console.error("Auth Error:", err); }
+
+                    sdk.onAuthStateChanged(auth, setUser);
+                };
+            }, []);
+
+            const handleStart = () => { if (nickname.trim()) setStep('quiz'); };
+
+            const handleAnswer = (optionId) => {
+                const newAnswers = [...answers, optionId];
+                if (currentQuestion < QUESTIONS.length - 1) {
+                    setAnswers(newAnswers);
+                    setCurrentQuestion(currentQuestion + 1);
+                } else {
+                    processResult(newAnswers);
+                }
+            };
+
+            const processResult = async (finalAnswers) => {
+                setStep('loading');
+                setLoadingMsg('포토카드를 인화하는 중...');
+                
+                const combination = finalAnswers.join('');
+                const typeKey = TYPE_LOGIC[combination] || 'MASTER';
+                const detail = TYPE_DETAILS[typeKey];
+                setResultType(detail);
+                setResultImage(`./image/${typeKey}.png`);
+
+                if (user && window.db) {
+                    try {
+                        const sdk = window.FirebaseSDK;
+                        const appId = typeof __app_id !== 'undefined' ? __app_id : 'yg-next-verse';
+                        await sdk.addDoc(sdk.collection(window.db, 'artifacts', appId, 'public', 'data', 'survey_results'), {
+                            nickname, answers: finalAnswers, type: typeKey, timestamp: sdk.serverTimestamp(), uid: user.uid
+                        });
+                    } catch (e) { console.error("Save Error:", e); }
+                }
+                setTimeout(() => { setStep('result'); }, 2500);
+            };
+
+            const resetTest = () => {
+                setStep('intro'); setNickname(''); setAnswers([]); setCurrentQuestion(0); setResultType(null);
+            };
+
+            const formatComment = (text) => {
+                if (!text) return null;
+                const parts = text.split(/(YG)/g);
+                return parts.map((part, i) => part === 'YG' ? <span key={i} className="text-black font-black">YG</span> : part);
+            };
+
+            return (
+                <div className="min-h-screen bg-black text-white">
+                    {step === 'intro' && (
+                        <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-1000">
+                            <div className="max-w-2xl w-full space-y-12">
+                                <h1 className="text-5xl sm:text-7xl font-black tracking-tighter uppercase leading-tight">MY NEXT VERSE</h1>
+                                <div className="bg-zinc-900/40 backdrop-blur-md p-10 sm:p-14 rounded-[3rem] border border-zinc-800/50 space-y-10 shadow-2xl relative overflow-hidden group">
+                                    <p className="text-zinc-300 text-xl sm:text-2xl font-bold leading-relaxed break-keep">앞으로 YG에서 써 내려갈 다음 소절은 무엇인가요?<br/>닉네임을 입력하고 당신의 가사를 확인하세요.</p>
+                                    <div className="max-w-md mx-auto space-y-6">
+                                        <input type="text" placeholder="NICKNAME" className="w-full bg-transparent border-b-2 border-zinc-800 p-4 text-center text-3xl font-black focus:border-white outline-none transition-all duration-500 placeholder:text-zinc-800 tracking-widest uppercase" value={nickname} onChange={(e) => setNickname(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleStart()} />
+                                        <button onClick={handleStart} disabled={!nickname} className="w-full bg-white text-black py-6 text-xl font-black rounded-3xl hover:bg-zinc-200 transition-all active:scale-95 shadow-xl">DROP MY VERSE</button>
+                                    </div>
+                                </div>
+                                <p className="text-zinc-800 text-xs tracking-[0.5em] font-bold uppercase">YG Entertainment Inc.</p>
+                            </div>
+                        </div>
+                    )}
+
+                    {step === 'quiz' && (
+                        <div className="min-h-screen flex flex-col items-center justify-start p-6 pt-20 animate-in fade-in duration-500">
+                            <div className="max-w-2xl w-full space-y-12">
+                                <div className="w-full bg-zinc-900 h-2 rounded-full overflow-hidden">
+                                    <div className="bg-white h-full transition-all duration-700 ease-in-out shadow-[0_0_10px_white]" style={{ width: `${((currentQuestion + 1) / QUESTIONS.length) * 100}%` }} />
+                                </div>
+                                <div className="space-y-4">
+                                    <span className="text-zinc-600 font-black text-xs tracking-[0.4em] uppercase font-mono">Q{currentQuestion + 1}</span>
+                                    <h2 className="text-2xl sm:text-3xl font-bold leading-tight h-24 break-keep">{QUESTIONS[currentQuestion].question}</h2>
+                                </div>
+                                <div className="grid gap-5">
+                                    {QUESTIONS[currentQuestion].options.map((opt) => (
+                                        <button key={opt.id} onClick={() => handleAnswer(opt.id)} className="text-left p-8 bg-zinc-900/40 border border-zinc-800 rounded-3xl hover:bg-white hover:text-black hover:scale-[1.03] transition-all duration-500 group flex items-center justify-between shadow-lg">
+                                            <span className="text-lg font-bold opacity-80 group-hover:opacity-100 transition-opacity">{opt.text}</span>
+                                            <div className="opacity-0 group-hover:opacity-100 transition-all duration-500"><ChevronRight /></div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {step === 'loading' && (
+                        <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
+                            <div className="relative w-72 h-[28rem] bg-zinc-900/50 rounded-[3rem] border border-zinc-800 flex flex-col items-center justify-center space-y-8 overflow-hidden backdrop-blur-xl">
+                                <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-white to-transparent shadow-[0_0_25px_white] scan-line" />
+                                <LoaderIcon />
+                                <p className="text-sm tracking-[0.3em] font-black text-zinc-400 animate-pulse uppercase px-4">{loadingMsg}</p>
+                            </div>
+                        </div>
+                    )}
+
+                    {step === 'result' && resultType && (
+                        <div className="min-h-screen bg-zinc-50 flex flex-col items-center p-6 py-12 overflow-y-auto animate-in slide-in-from-bottom-10 duration-1000">
+                            <div className="max-w-md w-full space-y-10">
+                                <div className="bg-white shadow-2xl rounded-[3.5rem] overflow-hidden border border-zinc-100">
+                                    <div className="p-10 pb-6 flex justify-between items-end bg-white">
+                                        <div className="space-y-1">
+                                            <p className="text-[12px] font-black tracking-widest text-zinc-400 uppercase">
+                                                <span className="text-zinc-600">{nickname}</span>님의 NEXT VERSE
+                                            </p>
+                                            <h3 className="text-4xl font-black tracking-tighter text-black uppercase leading-none">{resultType.title}</h3>
+                                        </div>
+                                        <div className="text-right">
+                                            <div className="w-2 h-2 bg-black rounded-full ml-auto mb-2" />
+                                            <p className="text-[10px] font-black text-zinc-300 uppercase tracking-widest leading-none">
+                                                <span className="text-black font-black">YG</span> ENT.
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <div className="px-8 bg-white">
+                                        <div className="aspect-[3/4] w-full bg-zinc-100 rounded-[2.5rem] overflow-hidden relative shadow-inner flex items-center justify-center">
+                                            <img 
+                                                src={resultImage} 
+                                                alt={resultType.title}
+                                                className="w-full h-full object-cover"
+                                                onError={(e) => {
+                                                    e.target.onerror = null;
+                                                    e.target.src = "https://via.placeholder.com/400x533?text=Image+Not+Found";
+                                                }}
+                                            />
+                                            <div className="absolute bottom-10 left-8 right-8 text-center">
+                                                <p className="text-xs font-black tracking-widest bg-black/60 backdrop-blur-md inline-block px-6 py-2.5 rounded-full uppercase border border-white/20 shadow-xl text-white">{resultType.desc}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="p-10 space-y-10 bg-white">
+                                        <div className="space-y-4">
+                                            <p className="text-[11px] font-black text-zinc-300 tracking-[0.2em] uppercase leading-none">MY VERSE</p>
+                                            <p className="white-space-pre-line text-base italic leading-relaxed text-zinc-800 bg-zinc-50 p-8 rounded-[2rem] border-l-[8px] border-black font-serif shadow-sm">{resultType.lyrics}</p>
+                                        </div>
+                                        <div className="space-y-4">
+                                            <p className="text-[11px] font-black text-zinc-300 tracking-[0.2em] uppercase leading-none">
+                                                <span className="text-black font-black">YG</span> COMMENT
+                                            </p>
+                                            <p className="white-space-pre-line text-base leading-relaxed text-zinc-900 font-bold break-keep">{formatComment(resultType.comment)}</p>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-black p-8 flex justify-between items-center text-white">
+                                        <div className="flex gap-2">{[...Array(15)].map((_, i) => (<div key={i} className={`w-0.5 h-6 bg-white/10 ${i % 5 === 0 ? 'bg-white/80' : ''}`} />))}</div>
+                                        <p className="text-[10px] tracking-[0.6em] font-black opacity-30 uppercase">My Next Verse</p>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-5 pb-10">
+                                    <button onClick={() => window.print()} className="bg-black text-white py-6 rounded-[2.5rem] font-black text-sm tracking-widest shadow-xl active:scale-95 transition-all">SAVE CARD</button>
+                                    <button onClick={resetTest} className="bg-zinc-200 text-black py-6 rounded-[2.5rem] font-black text-sm tracking-widest shadow-md active:scale-95 transition-all">RETRY</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
